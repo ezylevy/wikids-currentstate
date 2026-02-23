@@ -1,0 +1,2294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Current State - Wikids Knowledge Graph</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #0f1117;
+            color: #e4e4e7;
+            overflow: hidden;
+            height: 100vh;
+        }
+
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+
+        .sidebar {
+            width: 340px;
+            background: #18181b;
+            border-right: 1px solid #27272a;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid #27272a;
+        }
+
+        .sidebar-header h1 {
+            font-size: 1.4rem;
+            font-weight: 600;
+            margin-bottom: 15px;
+            background: linear-gradient(135deg, #4fc3f7, #b36be0);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .search-box {
+            position: relative;
+        }
+
+        .search-box input {
+            width: 100%;
+            padding: 10px 15px;
+            padding-left: 40px;
+            background: #27272a;
+            border: 1px solid #3f3f46;
+            border-radius: 8px;
+            color: #e4e4e7;
+            font-size: 0.9rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        .search-box input:focus {
+            border-color: #4fc3f7;
+        }
+
+        .search-box::before {
+            content: "\1F50D";
+            position: absolute;
+            left: 12px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 1rem;
+        }
+
+        .filters-section {
+            padding: 15px 20px;
+            border-bottom: 1px solid #27272a;
+        }
+
+        .filters-section h3 {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #71717a;
+            margin-bottom: 10px;
+        }
+
+        .category-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .category-btn {
+            padding: 5px 10px;
+            font-size: 0.75rem;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.2s;
+            opacity: 1;
+        }
+
+        .category-btn.inactive {
+            opacity: 0.3;
+        }
+
+        .edge-filters {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 10px;
+        }
+
+        .edge-btn {
+            padding: 5px 10px;
+            font-size: 0.75rem;
+            border: 1px solid #3f3f46;
+            border-radius: 15px;
+            cursor: pointer;
+            background: #27272a;
+            color: #a1a1aa;
+            transition: all 0.2s;
+        }
+
+        .edge-btn.active {
+            background: #3f3f46;
+            color: #e4e4e7;
+            border-color: #52525b;
+        }
+
+        .node-details {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .node-details.empty {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #52525b;
+            font-style: italic;
+        }
+
+        .node-card {
+            background: #27272a;
+            border-radius: 12px;
+            padding: 20px;
+        }
+
+        .node-card h2 {
+            font-size: 1.3rem;
+            margin-bottom: 10px;
+        }
+
+        .node-badge {
+            display: inline-block;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            margin-bottom: 15px;
+        }
+
+        .node-info {
+            font-size: 0.85rem;
+            color: #a1a1aa;
+            margin-bottom: 15px;
+        }
+
+        .connections-list {
+            margin-top: 15px;
+        }
+
+        .connections-list h4 {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #71717a;
+            margin-bottom: 10px;
+        }
+
+        .connection-item {
+            display: flex;
+            align-items: center;
+            padding: 8px 12px;
+            margin-bottom: 6px;
+            background: #18181b;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .connection-item:hover {
+            background: #3f3f46;
+        }
+
+        .connection-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 10px;
+        }
+
+        .connection-name {
+            flex: 1;
+            font-size: 0.85rem;
+        }
+
+        .connection-type {
+            font-size: 0.7rem;
+            color: #71717a;
+            padding: 2px 6px;
+            background: #27272a;
+            border-radius: 4px;
+        }
+
+        .graph-container {
+            flex: 1;
+            position: relative;
+        }
+
+        #graph {
+            width: 100%;
+            height: 100%;
+        }
+
+        .controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            display: flex;
+            gap: 8px;
+        }
+
+        .control-btn {
+            width: 36px;
+            height: 36px;
+            border: none;
+            border-radius: 8px;
+            background: #27272a;
+            color: #e4e4e7;
+            cursor: pointer;
+            font-size: 1.1rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+
+        .control-btn:hover {
+            background: #3f3f46;
+        }
+
+        .control-btn.active {
+            background: #4fc3f7;
+            color: #0f1117;
+        }
+
+        .stats-bar {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            display: flex;
+            gap: 15px;
+            background: rgba(24, 24, 27, 0.9);
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+        }
+
+        .stat-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .stat-value {
+            font-weight: 600;
+            color: #4fc3f7;
+        }
+
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: #0f1117;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid #27272a;
+            border-top-color: #4fc3f7;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .node-label {
+            font-size: 10px;
+            fill: #e4e4e7;
+            pointer-events: none;
+            text-anchor: middle;
+            dominant-baseline: middle;
+        }
+
+        .edge-label {
+            font-size: 8px;
+            fill: #71717a;
+            pointer-events: none;
+        }
+
+        .link {
+            stroke-opacity: 0.6;
+        }
+
+        .link.within {
+            stroke-dasharray: 4, 2;
+        }
+
+        /* IMPROVEMENT 1: Statistics Dashboard Styles */
+        .stats-panel {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(24, 24, 27, 0.95);
+            border-radius: 12px;
+            padding: 0;
+            max-width: 320px;
+            border: 1px solid #27272a;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .stats-panel.collapsed {
+            max-height: 44px;
+        }
+
+        .stats-panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 15px;
+            background: #27272a;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .stats-panel-header h3 {
+            font-size: 0.85rem;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .stats-panel-header .toggle-icon {
+            transition: transform 0.3s;
+        }
+
+        .stats-panel.collapsed .toggle-icon {
+            transform: rotate(180deg);
+        }
+
+        .stats-panel-content {
+            padding: 15px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .stats-panel.collapsed .stats-panel-content {
+            display: none;
+        }
+
+        .stats-section {
+            margin-bottom: 15px;
+        }
+
+        .stats-section:last-child {
+            margin-bottom: 0;
+        }
+
+        .stats-section h4 {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #71717a;
+            margin-bottom: 8px;
+        }
+
+        .category-bar {
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+            font-size: 0.75rem;
+        }
+
+        .category-bar-label {
+            width: 100px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .category-bar-track {
+            flex: 1;
+            height: 8px;
+            background: #18181b;
+            border-radius: 4px;
+            margin: 0 8px;
+            overflow: hidden;
+        }
+
+        .category-bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.3s;
+        }
+
+        .category-bar-value {
+            width: 30px;
+            text-align: right;
+            color: #a1a1aa;
+        }
+
+        .top-nodes-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .top-node-item {
+            display: flex;
+            align-items: center;
+            padding: 6px 8px;
+            background: #18181b;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .top-node-item:hover {
+            background: #3f3f46;
+        }
+
+        .top-node-rank {
+            width: 20px;
+            color: #71717a;
+            font-weight: 600;
+        }
+
+        .top-node-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        .top-node-name {
+            flex: 1;
+        }
+
+        .top-node-degree {
+            color: #4fc3f7;
+            font-weight: 600;
+        }
+
+        /* IMPROVEMENT 2: Minimap Styles */
+        .minimap-container {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 180px;
+            height: 140px;
+            background: rgba(24, 24, 27, 0.95);
+            border-radius: 8px;
+            border: 1px solid #27272a;
+            overflow: hidden;
+        }
+
+        .minimap-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 6px 10px;
+            background: #27272a;
+            font-size: 0.7rem;
+            color: #71717a;
+        }
+
+        .minimap-close {
+            cursor: pointer;
+            opacity: 0.6;
+            transition: opacity 0.2s;
+        }
+
+        .minimap-close:hover {
+            opacity: 1;
+        }
+
+        #minimap {
+            width: 100%;
+            height: calc(100% - 26px);
+        }
+
+        .minimap-viewport {
+            fill: rgba(79, 195, 247, 0.15);
+            stroke: #4fc3f7;
+            stroke-width: 1;
+        }
+
+        /* IMPROVEMENT 3: Path Finder Styles */
+        .pathfinder-section {
+            padding: 15px 20px;
+            border-bottom: 1px solid #27272a;
+        }
+
+        .pathfinder-section h3 {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #71717a;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .pathfinder-inputs {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .pathfinder-input-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pathfinder-label {
+            font-size: 0.7rem;
+            color: #71717a;
+            width: 40px;
+        }
+
+        .pathfinder-select {
+            flex: 1;
+            padding: 8px 10px;
+            background: #27272a;
+            border: 1px solid #3f3f46;
+            border-radius: 6px;
+            color: #e4e4e7;
+            font-size: 0.8rem;
+            outline: none;
+            cursor: pointer;
+        }
+
+        .pathfinder-select:focus {
+            border-color: #4fc3f7;
+        }
+
+        .pathfinder-btn {
+            margin-top: 8px;
+            padding: 8px 15px;
+            background: linear-gradient(135deg, #4fc3f7, #b36be0);
+            border: none;
+            border-radius: 6px;
+            color: #0f1117;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        .pathfinder-btn:hover {
+            opacity: 0.9;
+        }
+
+        .pathfinder-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .path-result {
+            margin-top: 10px;
+            padding: 10px;
+            background: #27272a;
+            border-radius: 8px;
+            font-size: 0.8rem;
+        }
+
+        .path-result.error {
+            color: #ef4444;
+        }
+
+        .path-result.success {
+            color: #4caf87;
+        }
+
+        .path-nodes {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+            margin-top: 8px;
+        }
+
+        .path-node {
+            padding: 4px 8px;
+            background: #18181b;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            cursor: pointer;
+        }
+
+        .path-node:hover {
+            background: #3f3f46;
+        }
+
+        .path-arrow {
+            color: #4fc3f7;
+            font-size: 0.9rem;
+        }
+
+        .path-highlight {
+            animation: pulse-path 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse-path {
+            0%, 100% { stroke-opacity: 1; stroke-width: 3; }
+            50% { stroke-opacity: 0.5; stroke-width: 5; }
+        }
+
+        /* Tooltip for hover */
+        .node-tooltip {
+            position: absolute;
+            background: rgba(24, 24, 27, 0.95);
+            border: 1px solid #3f3f46;
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 0.8rem;
+            pointer-events: none;
+            z-index: 100;
+            opacity: 0;
+            transition: opacity 0.2s;
+            max-width: 200px;
+        }
+
+        .node-tooltip.visible {
+            opacity: 1;
+        }
+
+        .node-tooltip-title {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .node-tooltip-category {
+            font-size: 0.7rem;
+            color: #a1a1aa;
+        }
+
+        .node-tooltip-connections {
+            font-size: 0.7rem;
+            color: #4fc3f7;
+            margin-top: 4px;
+        }
+
+        /* IMPROVEMENT 4: Navigation History Styles */
+        .history-bar {
+            position: absolute;
+            top: 70px;
+            left: 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(24, 24, 27, 0.95);
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            max-width: calc(100% - 400px);
+            border: 1px solid #27272a;
+        }
+
+        .history-nav-btn {
+            width: 28px;
+            height: 28px;
+            border: none;
+            border-radius: 6px;
+            background: #27272a;
+            color: #e4e4e7;
+            cursor: pointer;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .history-nav-btn:hover:not(:disabled) {
+            background: #3f3f46;
+        }
+
+        .history-nav-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .history-breadcrumbs {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            overflow-x: auto;
+            flex: 1;
+            scrollbar-width: none;
+        }
+
+        .history-breadcrumbs::-webkit-scrollbar {
+            display: none;
+        }
+
+        .history-crumb {
+            padding: 4px 10px;
+            background: #27272a;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+
+        .history-crumb:hover {
+            background: #3f3f46;
+        }
+
+        .history-crumb.current {
+            background: #4fc3f7;
+            color: #0f1117;
+        }
+
+        .history-separator {
+            color: #52525b;
+            font-size: 0.7rem;
+        }
+
+        .history-clear {
+            padding: 4px 8px;
+            background: transparent;
+            border: 1px solid #3f3f46;
+            border-radius: 6px;
+            color: #71717a;
+            font-size: 0.7rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .history-clear:hover {
+            background: #3f3f46;
+            color: #e4e4e7;
+        }
+
+        /* IMPROVEMENT 5: Full-Screen Mode Styles */
+        .fullscreen-mode .sidebar {
+            display: none !important;
+        }
+
+        .fullscreen-mode .graph-container {
+            width: 100vw !important;
+        }
+
+        .fullscreen-mode .history-bar {
+            max-width: calc(100% - 80px);
+        }
+
+        .fullscreen-btn-floating {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 1001;
+            width: 40px;
+            height: 40px;
+            border: none;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #4fc3f7, #b36be0);
+            color: #0f1117;
+            cursor: pointer;
+            font-size: 1.2rem;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        .fullscreen-btn-floating:hover {
+            transform: scale(1.1);
+        }
+
+        .fullscreen-mode .fullscreen-btn-floating {
+            display: flex;
+        }
+
+        .fullscreen-mode .stats-bar {
+            left: 70px;
+        }
+
+        .fullscreen-mode .history-bar {
+            left: 70px;
+            top: 70px;
+        }
+    </style>
+</head>
+<body>
+    <div class="loading-overlay" id="loading">
+        <div class="spinner"></div>
+    </div>
+
+    <!-- IMPROVEMENT 5: Full-Screen Exit Button -->
+    <button class="fullscreen-btn-floating" id="exitFullscreen" title="Exit Full Screen">&#10005;</button>
+
+    <div class="container">
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <h1>Current State</h1>
+                <div class="search-box">
+                    <input type="text" id="search" placeholder="Search nodes...">
+                </div>
+            </div>
+
+            <!-- IMPROVEMENT 3: Path Finder -->
+            <div class="pathfinder-section">
+                <h3><span>&#128269;</span> Path Finder</h3>
+                <div class="pathfinder-inputs">
+                    <div class="pathfinder-input-group">
+                        <span class="pathfinder-label">From:</span>
+                        <select class="pathfinder-select" id="pathStart">
+                            <option value="">Select start node...</option>
+                        </select>
+                    </div>
+                    <div class="pathfinder-input-group">
+                        <span class="pathfinder-label">To:</span>
+                        <select class="pathfinder-select" id="pathEnd">
+                            <option value="">Select end node...</option>
+                        </select>
+                    </div>
+                    <button class="pathfinder-btn" id="findPathBtn">Find Shortest Path</button>
+                </div>
+                <div id="pathResult"></div>
+            </div>
+
+            <div class="filters-section">
+                <h3>Categories</h3>
+                <div class="category-filters" id="categoryFilters"></div>
+
+                <h3 style="margin-top: 15px;">Edge Types</h3>
+                <div class="edge-filters" id="edgeFilters"></div>
+            </div>
+
+            <div class="node-details empty" id="nodeDetails">
+                Click a node to see details
+            </div>
+        </div>
+
+        <div class="graph-container">
+            <div class="stats-bar">
+                <div class="stat-item">
+                    <span>Nodes:</span>
+                    <span class="stat-value" id="nodeCount">0</span>
+                </div>
+                <div class="stat-item">
+                    <span>Edges:</span>
+                    <span class="stat-value" id="edgeCount">0</span>
+                </div>
+                <div class="stat-item">
+                    <span>Selected:</span>
+                    <span class="stat-value" id="selectedCategory">None</span>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button class="control-btn" id="zoomIn" title="Zoom In">+</button>
+                <button class="control-btn" id="zoomOut" title="Zoom Out">-</button>
+                <button class="control-btn" id="resetZoom" title="Reset View">&#8962;</button>
+                <button class="control-btn" id="toggleLabels" title="Toggle Labels">Aa</button>
+                <button class="control-btn" id="toggleMinimap" title="Toggle Minimap">&#9638;</button>
+                <button class="control-btn" id="exportPng" title="Export PNG">&#128247;</button>
+                <button class="control-btn" id="toggleFullscreen" title="Full Screen">&#9974;</button>
+            </div>
+
+            <!-- IMPROVEMENT 4: Navigation History -->
+            <div class="history-bar" id="historyBar" style="display: none;">
+                <button class="history-nav-btn" id="historyBack" title="Back" disabled>&#8592;</button>
+                <button class="history-nav-btn" id="historyForward" title="Forward" disabled>&#8594;</button>
+                <div class="history-breadcrumbs" id="historyBreadcrumbs"></div>
+                <button class="history-clear" id="historyClear" title="Clear History">Clear</button>
+            </div>
+
+            <!-- IMPROVEMENT 1: Statistics Dashboard -->
+            <div class="stats-panel" id="statsPanel">
+                <div class="stats-panel-header" onclick="toggleStatsPanel()">
+                    <h3><span>&#128202;</span> Statistics</h3>
+                    <span class="toggle-icon">&#9650;</span>
+                </div>
+                <div class="stats-panel-content">
+                    <div class="stats-section">
+                        <h4>Category Distribution</h4>
+                        <div id="categoryStats"></div>
+                    </div>
+                    <div class="stats-section">
+                        <h4>Top Connected Nodes</h4>
+                        <div class="top-nodes-list" id="topNodes"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- IMPROVEMENT 2: Minimap -->
+            <div class="minimap-container" id="minimapContainer" style="display: none;">
+                <div class="minimap-header">
+                    <span>Overview</span>
+                    <span class="minimap-close" onclick="toggleMinimap()">&#10005;</span>
+                </div>
+                <svg id="minimap"></svg>
+            </div>
+
+            <!-- Tooltip -->
+            <div class="node-tooltip" id="nodeTooltip">
+                <div class="node-tooltip-title"></div>
+                <div class="node-tooltip-category"></div>
+                <div class="node-tooltip-connections"></div>
+            </div>
+
+            <svg id="graph"></svg>
+        </div>
+    </div>
+
+    <script>
+        // Data
+        const nodesData = [
+            {id: 1, title: "Cat", category: "animals"},
+            {id: 2, title: "Cheetah", category: "animals"},
+            {id: 3, title: "Elephant", category: "animals"},
+            {id: 4, title: "Frog", category: "animals"},
+            {id: 5, title: "Koala", category: "animals"},
+            {id: 6, title: "Komodo Dragon", category: "animals"},
+            {id: 7, title: "Whale", category: "animals"},
+            {id: 8, title: "Wolf", category: "animals"},
+            {id: 9, title: "Octopus", category: "animals"},
+            {id: 10, title: "Platypus", category: "animals"},
+            {id: 11, title: "Newt", category: "animals"},
+            {id: 12, title: "Porcupinefish", category: "animals"},
+            {id: 13, title: "Scorpion", category: "animals"},
+            {id: 14, title: "Iguana", category: "animals"},
+            {id: 15, title: "Zebra", category: "animals"},
+            {id: 16, title: "Lion", category: "animals"},
+            {id: 17, title: "Grasshopper", category: "animals"},
+            {id: 18, title: "Jellyfish", category: "animals"},
+            {id: 19, title: "Giraffe", category: "animals"},
+            {id: 20, title: "Walrus", category: "animals"},
+            {id: 21, title: "Hippopotamus", category: "animals"},
+            {id: 22, title: "Dolphin", category: "animals"},
+            {id: 23, title: "Bat", category: "animals"},
+            {id: 24, title: "Dog", category: "animals"},
+            {id: 25, title: "Australia", category: "countries"},
+            {id: 26, title: "China", category: "countries"},
+            {id: 27, title: "Egypt", category: "countries"},
+            {id: 28, title: "France", category: "countries"},
+            {id: 29, title: "Kenya", category: "countries"},
+            {id: 30, title: "Mexico", category: "countries"},
+            {id: 31, title: "Morocco", category: "countries"},
+            {id: 32, title: "Nepal", category: "countries"},
+            {id: 33, title: "Norway", category: "countries"},
+            {id: 34, title: "Spain", category: "countries"},
+            {id: 35, title: "Greece", category: "countries"},
+            {id: 36, title: "Zimbabwe", category: "countries"},
+            {id: 37, title: "Italy", category: "countries"},
+            {id: 38, title: "Japan", category: "countries"},
+            {id: 39, title: "Qatar", category: "countries"},
+            {id: 40, title: "Germany", category: "countries"},
+            {id: 41, title: "India", category: "countries"},
+            {id: 42, title: "Yemen", category: "countries"},
+            {id: 43, title: "Brazil", category: "countries"},
+            {id: 44, title: "Russia", category: "countries"},
+            {id: 45, title: "England", category: "countries"},
+            {id: 46, title: "United States", category: "countries"},
+            {id: 47, title: "Venezuela", category: "countries"},
+            {id: 48, title: "Argentina", category: "countries"},
+            {id: 49, title: "Appendix", category: "human_body"},
+            {id: 50, title: "Brain", category: "human_body"},
+            {id: 51, title: "Ears", category: "human_body"},
+            {id: 52, title: "Heart", category: "human_body"},
+            {id: 53, title: "Liver", category: "human_body"},
+            {id: 54, title: "Lungs", category: "human_body"},
+            {id: 55, title: "Muscles", category: "human_body"},
+            {id: 56, title: "Nose", category: "human_body"},
+            {id: 57, title: "Teeth", category: "human_body"},
+            {id: 58, title: "Tongue", category: "human_body"},
+            {id: 59, title: "Nail", category: "human_body"},
+            {id: 60, title: "Bone", category: "human_body"},
+            {id: 61, title: "Eye", category: "human_body"},
+            {id: 62, title: "Blood", category: "human_body"},
+            {id: 63, title: "Stomach", category: "human_body"},
+            {id: 64, title: "Cell", category: "human_body"},
+            {id: 65, title: "Hair", category: "human_body"},
+            {id: 66, title: "Kidney", category: "human_body"},
+            {id: 67, title: "Nerve", category: "human_body"},
+            {id: 68, title: "Skeleton", category: "human_body"},
+            {id: 69, title: "Skin", category: "human_body"},
+            {id: 70, title: "Tissue", category: "human_body"},
+            {id: 71, title: "Tonsils", category: "human_body"},
+            {id: 72, title: "Womb", category: "human_body"},
+            {id: 73, title: "Versailles", category: "landmarks"},
+            {id: 74, title: "Tower of Pisa", category: "landmarks"},
+            {id: 75, title: "Stonehenge", category: "landmarks"},
+            {id: 76, title: "Mount Rushmore", category: "landmarks"},
+            {id: 77, title: "Western Wall", category: "landmarks"},
+            {id: 78, title: "Acropolis of Athens", category: "landmarks"},
+            {id: 79, title: "Pyramids", category: "landmarks"},
+            {id: 80, title: "Petra", category: "landmarks"},
+            {id: 81, title: "Pompeii", category: "landmarks"},
+            {id: 82, title: "Niagara Falls", category: "landmarks"},
+            {id: 83, title: "Hermitage", category: "landmarks"},
+            {id: 84, title: "Eiffel Tower", category: "landmarks"},
+            {id: 85, title: "Machu Picchu", category: "landmarks"},
+            {id: 86, title: "Loch Ness", category: "landmarks"},
+            {id: 87, title: "Kilimanjaro", category: "landmarks"},
+            {id: 88, title: "Taj Mahal", category: "landmarks"},
+            {id: 89, title: "Great Wall of China", category: "landmarks"},
+            {id: 90, title: "Empire State Building", category: "landmarks"},
+            {id: 91, title: "Big Ben", category: "landmarks"},
+            {id: 92, title: "Everest", category: "landmarks"},
+            {id: 93, title: "Iguazu Falls", category: "landmarks"},
+            {id: 94, title: "Easter Island", category: "landmarks"},
+            {id: 95, title: "Grand Canyon", category: "landmarks"},
+            {id: 96, title: "Statue of Liberty", category: "landmarks"},
+            {id: 97, title: "Recorder", category: "musical_instruments"},
+            {id: 98, title: "Pipe Organ", category: "musical_instruments"},
+            {id: 99, title: "Ukulele", category: "musical_instruments"},
+            {id: 100, title: "Viola", category: "musical_instruments"},
+            {id: 101, title: "Didgeridoo", category: "musical_instruments"},
+            {id: 102, title: "Drums", category: "musical_instruments"},
+            {id: 103, title: "Gong", category: "musical_instruments"},
+            {id: 104, title: "Oud", category: "musical_instruments"},
+            {id: 105, title: "Guitar", category: "musical_instruments"},
+            {id: 106, title: "Accordion", category: "musical_instruments"},
+            {id: 107, title: "Banjo", category: "musical_instruments"},
+            {id: 108, title: "Bouzouki", category: "musical_instruments"},
+            {id: 109, title: "Flute", category: "musical_instruments"},
+            {id: 110, title: "Lute", category: "musical_instruments"},
+            {id: 111, title: "Tuba", category: "musical_instruments"},
+            {id: 112, title: "Violin", category: "musical_instruments"},
+            {id: 113, title: "Harp", category: "musical_instruments"},
+            {id: 114, title: "Piano", category: "musical_instruments"},
+            {id: 115, title: "Cello", category: "musical_instruments"},
+            {id: 116, title: "Clarinet", category: "musical_instruments"},
+            {id: 117, title: "Oboe", category: "musical_instruments"},
+            {id: 118, title: "Trombone", category: "musical_instruments"},
+            {id: 119, title: "Trumpet", category: "musical_instruments"},
+            {id: 120, title: "Xylophone", category: "musical_instruments"},
+            {id: 121, title: "Hurricane", category: "nature"},
+            {id: 122, title: "Continent", category: "nature"},
+            {id: 123, title: "Desert", category: "nature"},
+            {id: 124, title: "Thunder", category: "nature"},
+            {id: 125, title: "Oasis", category: "nature"},
+            {id: 126, title: "Ocean", category: "nature"},
+            {id: 127, title: "Rainbow", category: "nature"},
+            {id: 128, title: "Cloud", category: "nature"},
+            {id: 129, title: "Rainforest", category: "nature"},
+            {id: 130, title: "Valley", category: "nature"},
+            {id: 131, title: "Forest", category: "nature"},
+            {id: 132, title: "Fire", category: "nature"},
+            {id: 133, title: "Lava", category: "nature"},
+            {id: 134, title: "Tornado", category: "nature"},
+            {id: 135, title: "Waterfall", category: "nature"},
+            {id: 136, title: "Island", category: "nature"},
+            {id: 137, title: "Flower", category: "nature"},
+            {id: 138, title: "Lightning", category: "nature"},
+            {id: 139, title: "Geyser", category: "nature"},
+            {id: 140, title: "Atmosphere", category: "nature"},
+            {id: 141, title: "Dune", category: "nature"},
+            {id: 142, title: "Volcano", category: "nature"},
+            {id: 143, title: "Water", category: "nature"},
+            {id: 144, title: "Wind", category: "nature"},
+            {id: 145, title: "Planet", category: "space"},
+            {id: 146, title: "Solar System", category: "space"},
+            {id: 147, title: "Earth", category: "space"},
+            {id: 148, title: "Neptune", category: "space"},
+            {id: 149, title: "Venus", category: "space"},
+            {id: 150, title: "Saturn", category: "space"},
+            {id: 151, title: "Asteroids", category: "space"},
+            {id: 152, title: "Black Hole", category: "space"},
+            {id: 153, title: "Comet", category: "space"},
+            {id: 154, title: "Meteoroid", category: "space"},
+            {id: 155, title: "Galaxy", category: "space"},
+            {id: 156, title: "Jupiter", category: "space"},
+            {id: 157, title: "Mercury", category: "space"},
+            {id: 158, title: "Mars", category: "space"},
+            {id: 159, title: "Milky Way", category: "space"},
+            {id: 160, title: "Pluto", category: "space"},
+            {id: 161, title: "Satellite", category: "space"},
+            {id: 162, title: "Star", category: "space"},
+            {id: 163, title: "Sun", category: "space"},
+            {id: 164, title: "Uranus", category: "space"},
+            {id: 165, title: "Supernova", category: "space"},
+            {id: 166, title: "Moon", category: "space"},
+            {id: 167, title: "Shooting Star", category: "space"},
+            {id: 168, title: "Orbit", category: "space"},
+            {id: 169, title: "Dim Sum", category: "traditional_food"},
+            {id: 170, title: "Falafel", category: "traditional_food"},
+            {id: 171, title: "Fajita", category: "traditional_food"},
+            {id: 172, title: "Miso Soup", category: "traditional_food"},
+            {id: 173, title: "Moussaka", category: "traditional_food"},
+            {id: 174, title: "Pizza", category: "traditional_food"},
+            {id: 175, title: "Ramen", category: "traditional_food"},
+            {id: 176, title: "Risotto", category: "traditional_food"},
+            {id: 177, title: "Udon Noodles", category: "traditional_food"},
+            {id: 178, title: "Taco", category: "traditional_food"},
+            {id: 179, title: "Sushi", category: "traditional_food"},
+            {id: 180, title: "Spaghetti", category: "traditional_food"},
+            {id: 181, title: "Pavlova", category: "traditional_food"},
+            {id: 182, title: "Kebab", category: "traditional_food"},
+            {id: 183, title: "Fish and Chips", category: "traditional_food"},
+            {id: 184, title: "Frankfurter", category: "traditional_food"},
+            {id: 185, title: "Gazpacho", category: "traditional_food"},
+            {id: 186, title: "Hamburger", category: "traditional_food"},
+            {id: 187, title: "Hummus", category: "traditional_food"},
+            {id: 188, title: "Fortune Cookie", category: "traditional_food"},
+            {id: 189, title: "Baguette", category: "traditional_food"},
+            {id: 190, title: "Borscht", category: "traditional_food"},
+            {id: 191, title: "Croissant", category: "traditional_food"},
+            {id: 192, title: "Chapati", category: "traditional_food"}
+        ];
+
+        const edgesData = [
+            {source: 1, target: 16, type: "WITHIN"}, {source: 1, target: 24, type: "WITHIN"}, {source: 1, target: 2, type: "WITHIN"},
+            {source: 2, target: 1, type: "WITHIN"}, {source: 2, target: 15, type: "RELATED"}, {source: 2, target: 29, type: "RELATED"},
+            {source: 3, target: 29, type: "RELATED"}, {source: 3, target: 19, type: "RELATED"}, {source: 3, target: 41, type: "RELATED"},
+            {source: 4, target: 143, type: "RELATED"}, {source: 4, target: 10, type: "WITHIN"}, {source: 4, target: 14, type: "WITHIN"},
+            {source: 5, target: 25, type: "RELATED"}, {source: 5, target: 10, type: "WITHIN"}, {source: 5, target: 131, type: "RELATED"},
+            {source: 6, target: 136, type: "RELATED"}, {source: 6, target: 4, type: "RELATED"}, {source: 6, target: 14, type: "RELATED"},
+            {source: 7, target: 22, type: "RELATED"}, {source: 7, target: 126, type: "RELATED"}, {source: 7, target: 3, type: "RELATED"},
+            {source: 8, target: 24, type: "WITHIN"}, {source: 8, target: 44, type: "RELATED"}, {source: 8, target: 131, type: "RELATED"},
+            {source: 9, target: 126, type: "RELATED"}, {source: 9, target: 22, type: "RELATED"}, {source: 9, target: 18, type: "WITHIN"},
+            {source: 10, target: 25, type: "RELATED"}, {source: 10, target: 5, type: "WITHIN"}, {source: 10, target: 11, type: "RELATED"},
+            {source: 11, target: 14, type: "RELATED"}, {source: 11, target: 12, type: "RELATED"}, {source: 11, target: 126, type: "RELATED"},
+            {source: 12, target: 126, type: "RELATED"}, {source: 12, target: 7, type: "RELATED"}, {source: 12, target: 9, type: "RELATED"},
+            {source: 13, target: 17, type: "RELATED"}, {source: 13, target: 123, type: "RELATED"}, {source: 13, target: 9, type: "RELATED"},
+            {source: 14, target: 11, type: "RELATED"}, {source: 14, target: 24, type: "WITHIN"}, {source: 14, target: 129, type: "RELATED"},
+            {source: 15, target: 29, type: "RELATED"}, {source: 15, target: 19, type: "WITHIN"}, {source: 15, target: 36, type: "RELATED"},
+            {source: 16, target: 2, type: "WITHIN"}, {source: 16, target: 1, type: "WITHIN"}, {source: 16, target: 41, type: "RELATED"},
+            {source: 17, target: 125, type: "RELATED"}, {source: 17, target: 27, type: "WITHIN"}, {source: 17, target: 51, type: "WITHIN"},
+            {source: 18, target: 126, type: "RELATED"}, {source: 18, target: 9, type: "WITHIN"}, {source: 18, target: 10, type: "RELATED"},
+            {source: 19, target: 3, type: "RELATED"}, {source: 19, target: 128, type: "RELATED"}, {source: 19, target: 29, type: "RELATED"},
+            {source: 20, target: 21, type: "RELATED"}, {source: 20, target: 7, type: "RELATED"}, {source: 20, target: 126, type: "RELATED"},
+            {source: 21, target: 20, type: "RELATED"}, {source: 21, target: 3, type: "RELATED"}, {source: 21, target: 122, type: "RELATED"},
+            {source: 22, target: 7, type: "RELATED"}, {source: 22, target: 9, type: "RELATED"}, {source: 22, target: 126, type: "RELATED"},
+            {source: 23, target: 17, type: "WITHIN"}, {source: 23, target: 131, type: "RELATED"}, {source: 23, target: 61, type: "WITHIN"},
+            {source: 24, target: 1, type: "WITHIN"}, {source: 24, target: 8, type: "WITHIN"}, {source: 24, target: 37, type: "RELATED"},
+            {source: 25, target: 122, type: "WITHIN"}, {source: 25, target: 5, type: "RELATED"}, {source: 25, target: 181, type: "RELATED"},
+            {source: 26, target: 89, type: "WITHIN"}, {source: 26, target: 169, type: "RELATED"}, {source: 26, target: 103, type: "RELATED"},
+            {source: 27, target: 79, type: "RELATED"}, {source: 27, target: 123, type: "RELATED"}, {source: 27, target: 170, type: "RELATED"},
+            {source: 28, target: 84, type: "WITHIN"}, {source: 28, target: 191, type: "RELATED"}, {source: 28, target: 73, type: "RELATED"},
+            {source: 29, target: 3, type: "RELATED"}, {source: 29, target: 16, type: "RELATED"}, {source: 29, target: 87, type: "WITHIN"},
+            {source: 30, target: 178, type: "RELATED"}, {source: 30, target: 105, type: "RELATED"}, {source: 30, target: 171, type: "RELATED"},
+            {source: 31, target: 104, type: "RELATED"}, {source: 31, target: 123, type: "WITHIN"}, {source: 31, target: 182, type: "RELATED"},
+            {source: 32, target: 92, type: "RELATED"}, {source: 32, target: 41, type: "WITHIN"}, {source: 32, target: 26, type: "RELATED"},
+            {source: 33, target: 130, type: "RELATED"}, {source: 33, target: 126, type: "WITHIN"}, {source: 33, target: 136, type: "RELATED"},
+            {source: 34, target: 185, type: "RELATED"}, {source: 34, target: 105, type: "RELATED"}, {source: 34, target: 130, type: "RELATED"},
+            {source: 35, target: 78, type: "RELATED"}, {source: 35, target: 108, type: "RELATED"}, {source: 35, target: 136, type: "RELATED"},
+            {source: 36, target: 29, type: "WITHIN"}, {source: 36, target: 15, type: "RELATED"}, {source: 36, target: 102, type: "RELATED"},
+            {source: 37, target: 81, type: "RELATED"}, {source: 37, target: 74, type: "RELATED"}, {source: 37, target: 180, type: "RELATED"},
+            {source: 38, target: 179, type: "RELATED"}, {source: 38, target: 142, type: "RELATED"}, {source: 38, target: 136, type: "RELATED"},
+            {source: 39, target: 42, type: "WITHIN"}, {source: 39, target: 32, type: "WITHIN"}, {source: 39, target: 123, type: "WITHIN"},
+            {source: 40, target: 184, type: "RELATED"}, {source: 40, target: 8, type: "RELATED"}, {source: 40, target: 28, type: "WITHIN"},
+            {source: 41, target: 88, type: "RELATED"}, {source: 41, target: 192, type: "RELATED"}, {source: 41, target: 3, type: "RELATED"},
+            {source: 42, target: 39, type: "WITHIN"}, {source: 42, target: 123, type: "WITHIN"}, {source: 42, target: 125, type: "RELATED"},
+            {source: 43, target: 129, type: "RELATED"}, {source: 43, target: 93, type: "RELATED"}, {source: 43, target: 14, type: "RELATED"},
+            {source: 44, target: 83, type: "RELATED"}, {source: 44, target: 190, type: "RELATED"}, {source: 44, target: 122, type: "RELATED"},
+            {source: 45, target: 91, type: "WITHIN"}, {source: 45, target: 183, type: "RELATED"}, {source: 45, target: 136, type: "RELATED"},
+            {source: 46, target: 96, type: "RELATED"}, {source: 46, target: 186, type: "WITHIN"}, {source: 46, target: 95, type: "RELATED"},
+            {source: 47, target: 135, type: "RELATED"}, {source: 47, target: 129, type: "RELATED"}, {source: 47, target: 43, type: "WITHIN"},
+            {source: 48, target: 93, type: "RELATED"}, {source: 48, target: 43, type: "WITHIN"}, {source: 48, target: 129, type: "RELATED"},
+            {source: 49, target: 63, type: "WITHIN"}, {source: 49, target: 53, type: "WITHIN"}, {source: 49, target: 64, type: "RELATED"},
+            {source: 50, target: 52, type: "WITHIN"}, {source: 50, target: 67, type: "WITHIN"}, {source: 50, target: 55, type: "WITHIN"},
+            {source: 51, target: 61, type: "WITHIN"}, {source: 51, target: 50, type: "WITHIN"}, {source: 51, target: 114, type: "RELATED"},
+            {source: 52, target: 62, type: "WITHIN"}, {source: 52, target: 50, type: "WITHIN"}, {source: 52, target: 55, type: "WITHIN"},
+            {source: 53, target: 63, type: "WITHIN"}, {source: 53, target: 62, type: "WITHIN"}, {source: 53, target: 66, type: "WITHIN"},
+            {source: 54, target: 56, type: "WITHIN"}, {source: 54, target: 52, type: "WITHIN"}, {source: 54, target: 111, type: "RELATED"},
+            {source: 55, target: 70, type: "WITHIN"}, {source: 55, target: 52, type: "WITHIN"}, {source: 55, target: 60, type: "WITHIN"},
+            {source: 56, target: 67, type: "WITHIN"}, {source: 56, target: 61, type: "WITHIN"}, {source: 56, target: 137, type: "RELATED"},
+            {source: 57, target: 58, type: "RELATED"}, {source: 57, target: 71, type: "RELATED"}, {source: 57, target: 20, type: "RELATED"},
+            {source: 58, target: 57, type: "RELATED"}, {source: 58, target: 181, type: "RELATED"}, {source: 58, target: 56, type: "WITHIN"},
+            {source: 59, target: 69, type: "WITHIN"}, {source: 59, target: 65, type: "WITHIN"}, {source: 59, target: 57, type: "RELATED"},
+            {source: 60, target: 68, type: "WITHIN"}, {source: 60, target: 70, type: "WITHIN"}, {source: 60, target: 55, type: "WITHIN"},
+            {source: 61, target: 50, type: "WITHIN"}, {source: 61, target: 56, type: "WITHIN"}, {source: 61, target: 127, type: "RELATED"},
+            {source: 62, target: 64, type: "RELATED"}, {source: 62, target: 70, type: "WITHIN"}, {source: 62, target: 52, type: "WITHIN"},
+            {source: 63, target: 53, type: "WITHIN"}, {source: 63, target: 66, type: "WITHIN"}, {source: 63, target: 49, type: "WITHIN"},
+            {source: 64, target: 62, type: "RELATED"}, {source: 64, target: 67, type: "RELATED"}, {source: 64, target: 55, type: "RELATED"},
+            {source: 65, target: 59, type: "WITHIN"}, {source: 65, target: 69, type: "WITHIN"}, {source: 65, target: 57, type: "RELATED"},
+            {source: 66, target: 62, type: "WITHIN"}, {source: 66, target: 53, type: "WITHIN"}, {source: 66, target: 49, type: "WITHIN"},
+            {source: 67, target: 50, type: "WITHIN"}, {source: 67, target: 55, type: "WITHIN"}, {source: 67, target: 58, type: "WITHIN"},
+            {source: 68, target: 60, type: "WITHIN"}, {source: 68, target: 52, type: "WITHIN"}, {source: 68, target: 50, type: "WITHIN"},
+            {source: 69, target: 65, type: "WITHIN"}, {source: 69, target: 70, type: "WITHIN"}, {source: 69, target: 163, type: "RELATED"},
+            {source: 70, target: 64, type: "RELATED"}, {source: 70, target: 60, type: "WITHIN"}, {source: 70, target: 69, type: "WITHIN"},
+            {source: 71, target: 57, type: "RELATED"}, {source: 71, target: 176, type: "RELATED"}, {source: 71, target: 51, type: "WITHIN"},
+            {source: 72, target: 62, type: "WITHIN"}, {source: 72, target: 52, type: "WITHIN"}, {source: 72, target: 55, type: "WITHIN"},
+            {source: 73, target: 28, type: "RELATED"}, {source: 73, target: 83, type: "RELATED"}, {source: 73, target: 96, type: "RELATED"},
+            {source: 74, target: 37, type: "RELATED"}, {source: 74, target: 84, type: "RELATED"}, {source: 74, target: 176, type: "RELATED"},
+            {source: 75, target: 45, type: "RELATED"}, {source: 75, target: 94, type: "RELATED"}, {source: 75, target: 166, type: "WITHIN"},
+            {source: 76, target: 46, type: "RELATED"}, {source: 76, target: 90, type: "RELATED"}, {source: 76, target: 95, type: "WITHIN"},
+            {source: 77, target: 88, type: "WITHIN"}, {source: 77, target: 89, type: "RELATED"}, {source: 77, target: 75, type: "RELATED"},
+            {source: 78, target: 35, type: "RELATED"}, {source: 78, target: 88, type: "WITHIN"}, {source: 78, target: 173, type: "RELATED"},
+            {source: 79, target: 27, type: "RELATED"}, {source: 79, target: 85, type: "WITHIN"}, {source: 79, target: 80, type: "WITHIN"},
+            {source: 80, target: 42, type: "RELATED"}, {source: 80, target: 78, type: "WITHIN"}, {source: 80, target: 123, type: "RELATED"},
+            {source: 81, target: 37, type: "RELATED"}, {source: 81, target: 142, type: "WITHIN"}, {source: 81, target: 133, type: "RELATED"},
+            {source: 82, target: 46, type: "RELATED"}, {source: 82, target: 135, type: "WITHIN"}, {source: 82, target: 93, type: "RELATED"},
+            {source: 83, target: 44, type: "RELATED"}, {source: 83, target: 73, type: "RELATED"}, {source: 83, target: 78, type: "WITHIN"},
+            {source: 84, target: 28, type: "WITHIN"}, {source: 84, target: 73, type: "RELATED"}, {source: 84, target: 74, type: "RELATED"},
+            {source: 85, target: 87, type: "RELATED"}, {source: 85, target: 79, type: "WITHIN"}, {source: 85, target: 75, type: "RELATED"},
+            {source: 86, target: 45, type: "RELATED"}, {source: 86, target: 91, type: "RELATED"}, {source: 86, target: 183, type: "RELATED"},
+            {source: 87, target: 92, type: "RELATED"}, {source: 87, target: 29, type: "WITHIN"}, {source: 87, target: 142, type: "RELATED"},
+            {source: 88, target: 41, type: "RELATED"}, {source: 88, target: 77, type: "WITHIN"}, {source: 88, target: 75, type: "RELATED"},
+            {source: 89, target: 26, type: "WITHIN"}, {source: 89, target: 77, type: "RELATED"}, {source: 89, target: 146, type: "WITHIN"},
+            {source: 90, target: 46, type: "RELATED"}, {source: 90, target: 96, type: "RELATED"}, {source: 90, target: 84, type: "RELATED"},
+            {source: 91, target: 45, type: "WITHIN"}, {source: 91, target: 74, type: "RELATED"}, {source: 91, target: 183, type: "RELATED"},
+            {source: 92, target: 32, type: "RELATED"}, {source: 92, target: 87, type: "RELATED"}, {source: 92, target: 144, type: "RELATED"},
+            {source: 93, target: 48, type: "RELATED"}, {source: 93, target: 43, type: "RELATED"}, {source: 93, target: 135, type: "RELATED"},
+            {source: 94, target: 136, type: "RELATED"}, {source: 94, target: 75, type: "RELATED"}, {source: 94, target: 126, type: "RELATED"},
+            {source: 95, target: 130, type: "WITHIN"}, {source: 95, target: 46, type: "RELATED"}, {source: 95, target: 76, type: "WITHIN"},
+            {source: 96, target: 28, type: "RELATED"}, {source: 96, target: 46, type: "RELATED"}, {source: 96, target: 76, type: "WITHIN"},
+            {source: 97, target: 109, type: "RELATED"}, {source: 97, target: 99, type: "RELATED"}, {source: 97, target: 120, type: "RELATED"},
+            {source: 98, target: 114, type: "RELATED"}, {source: 98, target: 51, type: "WITHIN"}, {source: 98, target: 116, type: "RELATED"},
+            {source: 99, target: 105, type: "RELATED"}, {source: 99, target: 107, type: "RELATED"}, {source: 99, target: 46, type: "RELATED"},
+            {source: 100, target: 112, type: "RELATED"}, {source: 100, target: 115, type: "RELATED"}, {source: 100, target: 113, type: "RELATED"},
+            {source: 101, target: 25, type: "RELATED"}, {source: 101, target: 102, type: "WITHIN"}, {source: 101, target: 109, type: "WITHIN"},
+            {source: 102, target: 103, type: "WITHIN"}, {source: 102, target: 120, type: "WITHIN"}, {source: 102, target: 43, type: "RELATED"},
+            {source: 103, target: 102, type: "WITHIN"}, {source: 103, target: 120, type: "WITHIN"}, {source: 103, target: 26, type: "RELATED"},
+            {source: 104, target: 110, type: "WITHIN"}, {source: 104, target: 105, type: "WITHIN"}, {source: 104, target: 27, type: "WITHIN"},
+            {source: 105, target: 34, type: "RELATED"}, {source: 105, target: 107, type: "WITHIN"}, {source: 105, target: 110, type: "WITHIN"},
+            {source: 106, target: 114, type: "RELATED"}, {source: 106, target: 28, type: "RELATED"}, {source: 106, target: 98, type: "WITHIN"},
+            {source: 107, target: 105, type: "WITHIN"}, {source: 107, target: 46, type: "RELATED"}, {source: 107, target: 119, type: "RELATED"},
+            {source: 108, target: 35, type: "RELATED"}, {source: 108, target: 104, type: "WITHIN"}, {source: 108, target: 107, type: "WITHIN"},
+            {source: 109, target: 97, type: "RELATED"}, {source: 109, target: 117, type: "WITHIN"}, {source: 109, target: 116, type: "WITHIN"},
+            {source: 110, target: 104, type: "WITHIN"}, {source: 110, target: 105, type: "WITHIN"}, {source: 110, target: 113, type: "RELATED"},
+            {source: 111, target: 119, type: "WITHIN"}, {source: 111, target: 118, type: "WITHIN"}, {source: 111, target: 54, type: "RELATED"},
+            {source: 112, target: 100, type: "RELATED"}, {source: 112, target: 115, type: "WITHIN"}, {source: 112, target: 114, type: "RELATED"},
+            {source: 113, target: 114, type: "WITHIN"}, {source: 113, target: 120, type: "WITHIN"}, {source: 113, target: 112, type: "RELATED"},
+            {source: 114, target: 106, type: "RELATED"}, {source: 114, target: 120, type: "WITHIN"}, {source: 114, target: 98, type: "RELATED"},
+            {source: 115, target: 112, type: "WITHIN"}, {source: 115, target: 111, type: "RELATED"}, {source: 115, target: 118, type: "RELATED"},
+            {source: 116, target: 117, type: "WITHIN"}, {source: 116, target: 109, type: "WITHIN"}, {source: 116, target: 119, type: "WITHIN"},
+            {source: 117, target: 116, type: "WITHIN"}, {source: 117, target: 111, type: "WITHIN"}, {source: 117, target: 119, type: "WITHIN"},
+            {source: 118, target: 119, type: "WITHIN"}, {source: 118, target: 101, type: "WITHIN"}, {source: 118, target: 111, type: "WITHIN"},
+            {source: 119, target: 118, type: "WITHIN"}, {source: 119, target: 111, type: "WITHIN"}, {source: 119, target: 116, type: "WITHIN"},
+            {source: 120, target: 102, type: "WITHIN"}, {source: 120, target: 103, type: "WITHIN"}, {source: 120, target: 99, type: "WITHIN"},
+            {source: 121, target: 144, type: "WITHIN"}, {source: 121, target: 134, type: "WITHIN"}, {source: 121, target: 124, type: "WITHIN"},
+            {source: 122, target: 136, type: "RELATED"}, {source: 122, target: 147, type: "RELATED"}, {source: 122, target: 126, type: "WITHIN"},
+            {source: 123, target: 27, type: "RELATED"}, {source: 123, target: 125, type: "RELATED"}, {source: 123, target: 13, type: "RELATED"},
+            {source: 124, target: 138, type: "WITHIN"}, {source: 124, target: 128, type: "RELATED"}, {source: 124, target: 121, type: "WITHIN"},
+            {source: 125, target: 123, type: "RELATED"}, {source: 125, target: 137, type: "RELATED"}, {source: 125, target: 143, type: "RELATED"},
+            {source: 126, target: 136, type: "RELATED"}, {source: 126, target: 22, type: "RELATED"}, {source: 126, target: 9, type: "RELATED"},
+            {source: 127, target: 61, type: "RELATED"}, {source: 127, target: 138, type: "WITHIN"}, {source: 127, target: 128, type: "RELATED"},
+            {source: 128, target: 121, type: "RELATED"}, {source: 128, target: 149, type: "WITHIN"}, {source: 128, target: 138, type: "RELATED"},
+            {source: 129, target: 131, type: "WITHIN"}, {source: 129, target: 43, type: "RELATED"}, {source: 129, target: 48, type: "RELATED"},
+            {source: 130, target: 32, type: "RELATED"}, {source: 130, target: 135, type: "WITHIN"}, {source: 130, target: 87, type: "RELATED"},
+            {source: 131, target: 129, type: "WITHIN"}, {source: 131, target: 43, type: "RELATED"}, {source: 131, target: 140, type: "RELATED"},
+            {source: 132, target: 163, type: "RELATED"}, {source: 132, target: 143, type: "WITHIN"}, {source: 132, target: 142, type: "RELATED"},
+            {source: 133, target: 81, type: "RELATED"}, {source: 133, target: 38, type: "RELATED"}, {source: 133, target: 142, type: "RELATED"},
+            {source: 134, target: 144, type: "WITHIN"}, {source: 134, target: 124, type: "WITHIN"}, {source: 134, target: 121, type: "WITHIN"},
+            {source: 135, target: 93, type: "RELATED"}, {source: 135, target: 82, type: "WITHIN"}, {source: 135, target: 47, type: "RELATED"},
+            {source: 136, target: 122, type: "RELATED"}, {source: 136, target: 38, type: "RELATED"}, {source: 136, target: 126, type: "RELATED"},
+            {source: 137, target: 131, type: "RELATED"}, {source: 137, target: 129, type: "RELATED"}, {source: 137, target: 56, type: "RELATED"},
+            {source: 138, target: 124, type: "WITHIN"}, {source: 138, target: 128, type: "RELATED"}, {source: 138, target: 121, type: "WITHIN"},
+            {source: 139, target: 121, type: "RELATED"}, {source: 139, target: 133, type: "RELATED"}, {source: 139, target: 46, type: "RELATED"},
+            {source: 140, target: 126, type: "RELATED"}, {source: 140, target: 145, type: "WITHIN"}, {source: 140, target: 144, type: "RELATED"},
+            {source: 141, target: 123, type: "RELATED"}, {source: 141, target: 130, type: "RELATED"}, {source: 141, target: 144, type: "WITHIN"},
+            {source: 142, target: 81, type: "WITHIN"}, {source: 142, target: 133, type: "RELATED"}, {source: 142, target: 38, type: "RELATED"},
+            {source: 143, target: 126, type: "RELATED"}, {source: 143, target: 135, type: "RELATED"}, {source: 143, target: 128, type: "RELATED"},
+            {source: 144, target: 121, type: "WITHIN"}, {source: 144, target: 134, type: "WITHIN"}, {source: 144, target: 141, type: "WITHIN"},
+            {source: 145, target: 168, type: "WITHIN"}, {source: 145, target: 140, type: "WITHIN"}, {source: 145, target: 163, type: "WITHIN"},
+            {source: 146, target: 163, type: "WITHIN"}, {source: 146, target: 147, type: "WITHIN"}, {source: 146, target: 155, type: "WITHIN"},
+            {source: 147, target: 145, type: "WITHIN"}, {source: 147, target: 140, type: "WITHIN"}, {source: 147, target: 166, type: "WITHIN"},
+            {source: 148, target: 160, type: "WITHIN"}, {source: 148, target: 144, type: "RELATED"}, {source: 148, target: 164, type: "WITHIN"},
+            {source: 149, target: 145, type: "WITHIN"}, {source: 149, target: 157, type: "WITHIN"}, {source: 149, target: 147, type: "WITHIN"},
+            {source: 150, target: 145, type: "WITHIN"}, {source: 150, target: 156, type: "WITHIN"}, {source: 150, target: 166, type: "WITHIN"},
+            {source: 151, target: 154, type: "WITHIN"}, {source: 151, target: 159, type: "WITHIN"}, {source: 151, target: 160, type: "WITHIN"},
+            {source: 152, target: 162, type: "WITHIN"}, {source: 152, target: 155, type: "WITHIN"}, {source: 152, target: 165, type: "WITHIN"},
+            {source: 153, target: 146, type: "WITHIN"}, {source: 153, target: 163, type: "WITHIN"}, {source: 153, target: 147, type: "WITHIN"},
+            {source: 154, target: 167, type: "WITHIN"}, {source: 154, target: 151, type: "WITHIN"}, {source: 154, target: 153, type: "WITHIN"},
+            {source: 155, target: 159, type: "WITHIN"}, {source: 155, target: 145, type: "WITHIN"}, {source: 155, target: 162, type: "WITHIN"},
+            {source: 156, target: 146, type: "WITHIN"}, {source: 156, target: 145, type: "WITHIN"}, {source: 156, target: 121, type: "RELATED"},
+            {source: 157, target: 146, type: "WITHIN"}, {source: 157, target: 145, type: "WITHIN"}, {source: 157, target: 149, type: "WITHIN"},
+            {source: 158, target: 146, type: "WITHIN"}, {source: 158, target: 145, type: "WITHIN"}, {source: 158, target: 147, type: "WITHIN"},
+            {source: 159, target: 155, type: "WITHIN"}, {source: 159, target: 162, type: "WITHIN"}, {source: 159, target: 146, type: "WITHIN"},
+            {source: 160, target: 146, type: "WITHIN"}, {source: 160, target: 145, type: "WITHIN"}, {source: 160, target: 151, type: "WITHIN"},
+            {source: 161, target: 163, type: "WITHIN"}, {source: 161, target: 168, type: "WITHIN"}, {source: 161, target: 166, type: "WITHIN"},
+            {source: 162, target: 163, type: "WITHIN"}, {source: 162, target: 145, type: "WITHIN"}, {source: 162, target: 152, type: "WITHIN"},
+            {source: 163, target: 162, type: "WITHIN"}, {source: 163, target: 146, type: "WITHIN"}, {source: 163, target: 155, type: "WITHIN"},
+            {source: 164, target: 145, type: "WITHIN"}, {source: 164, target: 146, type: "WITHIN"}, {source: 164, target: 150, type: "WITHIN"},
+            {source: 165, target: 162, type: "WITHIN"}, {source: 165, target: 152, type: "WITHIN"}, {source: 165, target: 155, type: "WITHIN"},
+            {source: 166, target: 147, type: "WITHIN"}, {source: 166, target: 161, type: "WITHIN"}, {source: 166, target: 163, type: "WITHIN"},
+            {source: 167, target: 154, type: "WITHIN"}, {source: 167, target: 147, type: "WITHIN"}, {source: 167, target: 140, type: "WITHIN"},
+            {source: 168, target: 166, type: "WITHIN"}, {source: 168, target: 161, type: "WITHIN"}, {source: 168, target: 163, type: "WITHIN"},
+            {source: 169, target: 26, type: "RELATED"}, {source: 169, target: 188, type: "WITHIN"}, {source: 169, target: 181, type: "WITHIN"},
+            {source: 170, target: 27, type: "RELATED"}, {source: 170, target: 173, type: "WITHIN"}, {source: 170, target: 104, type: "RELATED"},
+            {source: 171, target: 30, type: "RELATED"}, {source: 171, target: 178, type: "WITHIN"}, {source: 171, target: 182, type: "WITHIN"},
+            {source: 172, target: 38, type: "RELATED"}, {source: 172, target: 175, type: "RELATED"}, {source: 172, target: 179, type: "RELATED"},
+            {source: 173, target: 31, type: "RELATED"}, {source: 173, target: 174, type: "WITHIN"}, {source: 173, target: 187, type: "WITHIN"},
+            {source: 174, target: 37, type: "RELATED"}, {source: 174, target: 180, type: "RELATED"}, {source: 174, target: 186, type: "RELATED"},
+            {source: 175, target: 38, type: "RELATED"}, {source: 175, target: 172, type: "RELATED"}, {source: 175, target: 185, type: "WITHIN"},
+            {source: 176, target: 37, type: "RELATED"}, {source: 176, target: 174, type: "WITHIN"}, {source: 176, target: 74, type: "RELATED"},
+            {source: 177, target: 38, type: "RELATED"}, {source: 177, target: 179, type: "WITHIN"}, {source: 177, target: 180, type: "RELATED"},
+            {source: 178, target: 30, type: "RELATED"}, {source: 178, target: 171, type: "WITHIN"}, {source: 178, target: 192, type: "WITHIN"},
+            {source: 179, target: 38, type: "RELATED"}, {source: 179, target: 172, type: "RELATED"}, {source: 179, target: 177, type: "WITHIN"},
+            {source: 180, target: 37, type: "RELATED"}, {source: 180, target: 176, type: "RELATED"}, {source: 180, target: 26, type: "RELATED"},
+            {source: 181, target: 25, type: "RELATED"}, {source: 181, target: 101, type: "RELATED"}, {source: 181, target: 44, type: "RELATED"},
+            {source: 182, target: 27, type: "RELATED"}, {source: 182, target: 170, type: "WITHIN"}, {source: 182, target: 184, type: "RELATED"},
+            {source: 183, target: 45, type: "RELATED"}, {source: 183, target: 179, type: "WITHIN"}, {source: 183, target: 170, type: "WITHIN"},
+            {source: 184, target: 40, type: "RELATED"}, {source: 184, target: 186, type: "WITHIN"}, {source: 184, target: 182, type: "RELATED"},
+            {source: 185, target: 34, type: "RELATED"}, {source: 185, target: 190, type: "WITHIN"}, {source: 185, target: 172, type: "RELATED"},
+            {source: 186, target: 46, type: "WITHIN"}, {source: 186, target: 174, type: "RELATED"}, {source: 186, target: 184, type: "WITHIN"},
+            {source: 187, target: 27, type: "RELATED"}, {source: 187, target: 170, type: "WITHIN"}, {source: 187, target: 191, type: "WITHIN"},
+            {source: 188, target: 26, type: "RELATED"}, {source: 188, target: 176, type: "WITHIN"}, {source: 188, target: 181, type: "WITHIN"},
+            {source: 189, target: 28, type: "RELATED"}, {source: 189, target: 191, type: "WITHIN"}, {source: 189, target: 192, type: "WITHIN"},
+            {source: 190, target: 44, type: "RELATED"}, {source: 190, target: 83, type: "RELATED"}, {source: 190, target: 172, type: "RELATED"},
+            {source: 191, target: 28, type: "RELATED"}, {source: 191, target: 84, type: "RELATED"}, {source: 191, target: 73, type: "RELATED"},
+            {source: 192, target: 169, type: "WITHIN"}, {source: 192, target: 41, type: "RELATED"}, {source: 192, target: 189, type: "WITHIN"}
+        ];
+
+        // Category colors
+        const categoryColors = {
+            'animals': '#4caf87',
+            'countries': '#5b8dee',
+            'human_body': '#e05c8a',
+            'landmarks': '#f5a623',
+            'musical_instruments': '#b36be0',
+            'nature': '#6dbf67',
+            'space': '#4fc3f7',
+            'traditional_food': '#ffca28',
+            'occupations': '#e87d3e',
+            'transportation': '#90a4ae'
+        };
+
+        // State
+        let showLabels = true;
+        let selectedNode = null;
+        let activeCategories = new Set(Object.keys(categoryColors));
+        let activeEdgeTypes = new Set(['WITHIN', 'RELATED']);
+        let currentPath = [];
+        let minimapVisible = false;
+
+        // IMPROVEMENT 4: Navigation History State
+        let navigationHistory = [];
+        let historyIndex = -1;
+        let isNavigatingHistory = false;
+
+        // IMPROVEMENT 5: Full-Screen State
+        let isFullscreen = false;
+
+        // Initialize
+        setTimeout(() => {
+            initGraph();
+            document.getElementById('loading').style.display = 'none';
+        }, 100);
+
+        function initGraph() {
+            const svg = d3.select('#graph');
+            const container = document.querySelector('.graph-container');
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            svg.attr('width', width).attr('height', height);
+
+            // Create node map
+            const nodeMap = new Map(nodesData.map(n => [n.id, {...n}]));
+
+            // Process edges
+            const links = edgesData.map(e => ({
+                source: e.source,
+                target: e.target,
+                type: e.type
+            }));
+
+            // Calculate node degrees
+            const degrees = new Map();
+            links.forEach(l => {
+                degrees.set(l.source, (degrees.get(l.source) || 0) + 1);
+                degrees.set(l.target, (degrees.get(l.target) || 0) + 1);
+            });
+
+            // Create nodes array with sizes
+            const nodes = nodesData.map(n => ({
+                ...n,
+                degree: degrees.get(n.id) || 0,
+                radius: Math.max(10, Math.min(22, 10 + (degrees.get(n.id) || 0) * 1.4))
+            }));
+
+            // Create zoom behavior
+            const zoom = d3.zoom()
+                .scaleExtent([0.1, 4])
+                .on('zoom', (event) => {
+                    g.attr('transform', event.transform);
+                    updateMinimap(event.transform);
+                });
+
+            svg.call(zoom);
+
+            // Main group
+            const g = svg.append('g');
+
+            // Arrow markers
+            const defs = svg.append('defs');
+            Object.entries(categoryColors).forEach(([cat, color]) => {
+                defs.append('marker')
+                    .attr('id', `arrow-${cat}`)
+                    .attr('viewBox', '0 -5 10 10')
+                    .attr('refX', 20)
+                    .attr('refY', 0)
+                    .attr('markerWidth', 6)
+                    .attr('markerHeight', 6)
+                    .attr('orient', 'auto')
+                    .append('path')
+                    .attr('d', 'M0,-5L10,0L0,5')
+                    .attr('fill', color);
+            });
+
+            // Force simulation
+            const simulation = d3.forceSimulation(nodes)
+                .force('link', d3.forceLink(links).id(d => d.id).distance(d => d.type === 'WITHIN' ? 80 : 120))
+                .force('charge', d3.forceManyBody().strength(-280).distanceMax(400))
+                .force('collision', d3.forceCollide().radius(28))
+                .force('center', d3.forceCenter(width / 2, height / 2).strength(0.04));
+
+            // Links
+            const link = g.append('g')
+                .attr('class', 'links')
+                .selectAll('line')
+                .data(links)
+                .join('line')
+                .attr('class', d => `link ${d.type.toLowerCase()}`)
+                .attr('stroke', d => {
+                    const sourceNode = nodes.find(n => n.id === d.source.id || n.id === d.source);
+                    return categoryColors[sourceNode?.category] || '#52525b';
+                })
+                .attr('stroke-width', d => d.type === 'WITHIN' ? 1 : 1.5)
+                .attr('stroke-dasharray', d => d.type === 'WITHIN' ? '4,2' : 'none')
+                .attr('marker-end', d => {
+                    const sourceNode = nodes.find(n => n.id === d.source.id || n.id === d.source);
+                    return `url(#arrow-${sourceNode?.category || 'Other'})`;
+                });
+
+            // Edge labels
+            const edgeLabels = g.append('g')
+                .attr('class', 'edge-labels')
+                .selectAll('text')
+                .data(links)
+                .join('text')
+                .attr('class', 'edge-label')
+                .text(d => d.type)
+                .style('display', showLabels ? 'block' : 'none');
+
+            // Nodes
+            const node = g.append('g')
+                .attr('class', 'nodes')
+                .selectAll('g')
+                .data(nodes)
+                .join('g')
+                .attr('class', 'node')
+                .call(d3.drag()
+                    .on('start', dragstarted)
+                    .on('drag', dragged)
+                    .on('end', dragended));
+
+            node.append('circle')
+                .attr('r', d => d.radius)
+                .attr('fill', d => categoryColors[d.category] || '#52525b')
+                .attr('fill-opacity', 0.85)
+                .attr('stroke', d => categoryColors[d.category] || '#52525b')
+                .attr('stroke-width', 2);
+
+            // Node labels
+            const nodeLabels = node.append('text')
+                .attr('class', 'node-label')
+                .attr('dy', d => d.radius + 14)
+                .text(d => d.title)
+                .style('display', showLabels ? 'block' : 'none');
+
+            // Hover effect with tooltip
+            const tooltip = document.getElementById('nodeTooltip');
+            node.on('mouseenter', (event, d) => {
+                // Highlight neighbors
+                const neighbors = new Set();
+                links.forEach(l => {
+                    const srcId = l.source.id || l.source;
+                    const tgtId = l.target.id || l.target;
+                    if (srcId === d.id) neighbors.add(tgtId);
+                    if (tgtId === d.id) neighbors.add(srcId);
+                });
+                neighbors.add(d.id);
+
+                node.style('opacity', n => neighbors.has(n.id) ? 1 : 0.15);
+                link.style('opacity', l => {
+                    const srcId = l.source.id || l.source;
+                    const tgtId = l.target.id || l.target;
+                    return (srcId === d.id || tgtId === d.id) ? 1 : 0.05;
+                });
+
+                // Show tooltip
+                tooltip.querySelector('.node-tooltip-title').textContent = d.title;
+                tooltip.querySelector('.node-tooltip-category').textContent = d.category;
+                tooltip.querySelector('.node-tooltip-connections').textContent = `${d.degree} connections`;
+                tooltip.style.left = (event.pageX + 15) + 'px';
+                tooltip.style.top = (event.pageY - 10) + 'px';
+                tooltip.classList.add('visible');
+            })
+            .on('mousemove', (event) => {
+                tooltip.style.left = (event.pageX + 15) + 'px';
+                tooltip.style.top = (event.pageY - 10) + 'px';
+            })
+            .on('mouseleave', () => {
+                node.style('opacity', 1);
+                link.style('opacity', 0.6);
+                tooltip.classList.remove('visible');
+            });
+
+            // Click handler
+            node.on('click', (event, d) => {
+                event.stopPropagation();
+                selectNode(d, nodes, links);
+            });
+
+            svg.on('click', () => {
+                deselectNode();
+            });
+
+            // Simulation tick
+            simulation.on('tick', () => {
+                link
+                    .attr('x1', d => d.source.x)
+                    .attr('y1', d => d.source.y)
+                    .attr('x2', d => d.target.x)
+                    .attr('y2', d => d.target.y);
+
+                edgeLabels
+                    .attr('x', d => (d.source.x + d.target.x) / 2)
+                    .attr('y', d => (d.source.y + d.target.y) / 2);
+
+                node.attr('transform', d => `translate(${d.x},${d.y})`);
+            });
+
+            // Drag functions
+            function dragstarted(event, d) {
+                if (!event.active) simulation.alphaTarget(0.3).restart();
+                d.fx = d.x;
+                d.fy = d.y;
+            }
+
+            function dragged(event, d) {
+                d.fx = event.x;
+                d.fy = event.y;
+            }
+
+            function dragended(event, d) {
+                if (!event.active) simulation.alphaTarget(0);
+                d.fx = null;
+                d.fy = null;
+            }
+
+            // Controls
+            document.getElementById('zoomIn').addEventListener('click', () => {
+                svg.transition().call(zoom.scaleBy, 1.3);
+            });
+
+            document.getElementById('zoomOut').addEventListener('click', () => {
+                svg.transition().call(zoom.scaleBy, 0.7);
+            });
+
+            document.getElementById('resetZoom').addEventListener('click', () => {
+                svg.transition().call(zoom.transform, d3.zoomIdentity);
+            });
+
+            document.getElementById('toggleLabels').addEventListener('click', function() {
+                showLabels = !showLabels;
+                this.classList.toggle('active', showLabels);
+                nodeLabels.style('display', showLabels ? 'block' : 'none');
+                edgeLabels.style('display', showLabels ? 'block' : 'none');
+            });
+
+            document.getElementById('toggleMinimap').addEventListener('click', toggleMinimap);
+
+            // Export PNG
+            document.getElementById('exportPng').addEventListener('click', exportToPng);
+
+            // Search
+            document.getElementById('search').addEventListener('input', function() {
+                const query = this.value.toLowerCase();
+                node.style('opacity', d => {
+                    if (!query) return 1;
+                    return d.title.toLowerCase().includes(query) ? 1 : 0.15;
+                });
+                link.style('opacity', query ? 0.1 : 0.6);
+
+                if (query) {
+                    const exactMatch = nodes.find(n => n.title.toLowerCase() === query);
+                    if (exactMatch) {
+                        selectNode(exactMatch, nodes, links);
+                        const transform = d3.zoomIdentity.translate(width/2 - exactMatch.x, height/2 - exactMatch.y);
+                        svg.transition().duration(500).call(zoom.transform, transform);
+                    }
+                }
+            });
+
+            // Category filters
+            const categoryFilters = document.getElementById('categoryFilters');
+            Object.entries(categoryColors).forEach(([cat, color]) => {
+                const btn = document.createElement('button');
+                btn.className = 'category-btn';
+                btn.textContent = cat;
+                btn.style.background = color;
+                btn.style.color = '#0f1117';
+                btn.addEventListener('click', () => {
+                    btn.classList.toggle('inactive');
+                    if (activeCategories.has(cat)) {
+                        activeCategories.delete(cat);
+                    } else {
+                        activeCategories.add(cat);
+                    }
+                    updateVisibility(node, link, nodes);
+                });
+                categoryFilters.appendChild(btn);
+            });
+
+            // Edge type filters
+            const edgeFilters = document.getElementById('edgeFilters');
+            ['WITHIN', 'RELATED'].forEach(type => {
+                const btn = document.createElement('button');
+                btn.className = 'edge-btn active';
+                btn.textContent = type;
+                btn.addEventListener('click', () => {
+                    btn.classList.toggle('active');
+                    if (activeEdgeTypes.has(type)) {
+                        activeEdgeTypes.delete(type);
+                    } else {
+                        activeEdgeTypes.add(type);
+                    }
+                    updateVisibility(node, link, nodes);
+                });
+                edgeFilters.appendChild(btn);
+            });
+
+            // Update stats
+            document.getElementById('nodeCount').textContent = nodes.length;
+            document.getElementById('edgeCount').textContent = links.length;
+
+            // IMPROVEMENT 1: Build statistics dashboard
+            buildStatsDashboard(nodes, links);
+
+            // IMPROVEMENT 2: Initialize minimap
+            initMinimap(nodes, links, width, height);
+
+            // IMPROVEMENT 3: Initialize path finder
+            initPathFinder(nodes, links);
+
+            // IMPROVEMENT 4: Initialize navigation history
+            initNavigationHistory();
+
+            // IMPROVEMENT 5: Initialize full-screen mode
+            initFullscreenMode();
+
+            // Store references
+            window.graphData = { nodes, links, node, link, zoom, svg, simulation, g, width, height };
+        }
+
+        // IMPROVEMENT 1: Statistics Dashboard
+        function buildStatsDashboard(nodes, links) {
+            // Category distribution
+            const categoryCounts = {};
+            nodes.forEach(n => {
+                categoryCounts[n.category] = (categoryCounts[n.category] || 0) + 1;
+            });
+
+            const maxCount = Math.max(...Object.values(categoryCounts));
+            const categoryStats = document.getElementById('categoryStats');
+            categoryStats.innerHTML = '';
+
+            Object.entries(categoryCounts)
+                .sort((a, b) => b[1] - a[1])
+                .forEach(([cat, count]) => {
+                    const bar = document.createElement('div');
+                    bar.className = 'category-bar';
+                    bar.innerHTML = `
+                        <span class="category-bar-label">${cat}</span>
+                        <div class="category-bar-track">
+                            <div class="category-bar-fill" style="width: ${(count/maxCount)*100}%; background: ${categoryColors[cat]}"></div>
+                        </div>
+                        <span class="category-bar-value">${count}</span>
+                    `;
+                    categoryStats.appendChild(bar);
+                });
+
+            // Top connected nodes
+            const topNodes = [...nodes]
+                .sort((a, b) => b.degree - a.degree)
+                .slice(0, 5);
+
+            const topNodesContainer = document.getElementById('topNodes');
+            topNodesContainer.innerHTML = '';
+
+            topNodes.forEach((n, i) => {
+                const item = document.createElement('div');
+                item.className = 'top-node-item';
+                item.innerHTML = `
+                    <span class="top-node-rank">${i + 1}.</span>
+                    <span class="top-node-dot" style="background: ${categoryColors[n.category]}"></span>
+                    <span class="top-node-name">${n.title}</span>
+                    <span class="top-node-degree">${n.degree}</span>
+                `;
+                item.onclick = () => navigateToNode(n.id);
+                topNodesContainer.appendChild(item);
+            });
+        }
+
+        function toggleStatsPanel() {
+            document.getElementById('statsPanel').classList.toggle('collapsed');
+        }
+
+        // IMPROVEMENT 2: Minimap
+        function initMinimap(nodes, links, width, height) {
+            const minimap = d3.select('#minimap');
+            const mmWidth = 180;
+            const mmHeight = 114;
+
+            // Calculate bounds
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            nodes.forEach(n => {
+                if (n.x < minX) minX = n.x;
+                if (n.x > maxX) maxX = n.x;
+                if (n.y < minY) minY = n.y;
+                if (n.y > maxY) maxY = n.y;
+            });
+
+            const padding = 20;
+            const scale = Math.min(
+                mmWidth / (maxX - minX + padding * 2),
+                mmHeight / (maxY - minY + padding * 2)
+            );
+
+            minimap.attr('width', mmWidth).attr('height', mmHeight);
+
+            const mmG = minimap.append('g')
+                .attr('transform', `translate(${-minX * scale + padding}, ${-minY * scale + padding}) scale(${scale})`);
+
+            // Draw links
+            mmG.selectAll('line')
+                .data(links)
+                .join('line')
+                .attr('x1', d => nodes.find(n => n.id === (d.source.id || d.source))?.x || 0)
+                .attr('y1', d => nodes.find(n => n.id === (d.source.id || d.source))?.y || 0)
+                .attr('x2', d => nodes.find(n => n.id === (d.target.id || d.target))?.x || 0)
+                .attr('y2', d => nodes.find(n => n.id === (d.target.id || d.target))?.y || 0)
+                .attr('stroke', '#3f3f46')
+                .attr('stroke-width', 0.5);
+
+            // Draw nodes
+            mmG.selectAll('circle')
+                .data(nodes)
+                .join('circle')
+                .attr('cx', d => d.x)
+                .attr('cy', d => d.y)
+                .attr('r', 3)
+                .attr('fill', d => categoryColors[d.category]);
+
+            // Viewport rect
+            minimap.append('rect')
+                .attr('class', 'minimap-viewport')
+                .attr('x', 0)
+                .attr('y', 0)
+                .attr('width', mmWidth)
+                .attr('height', mmHeight);
+
+            window.minimapData = { scale, minX, minY, mmWidth, mmHeight };
+        }
+
+        function updateMinimap(transform) {
+            if (!window.minimapData || !minimapVisible) return;
+            const { scale, minX, minY, mmWidth, mmHeight } = window.minimapData;
+            const { width, height } = window.graphData;
+
+            const vpWidth = (width / transform.k) * scale;
+            const vpHeight = (height / transform.k) * scale;
+            const vpX = (-transform.x / transform.k - minX) * scale + 20;
+            const vpY = (-transform.y / transform.k - minY) * scale + 20;
+
+            d3.select('.minimap-viewport')
+                .attr('x', Math.max(0, vpX))
+                .attr('y', Math.max(0, vpY))
+                .attr('width', Math.min(vpWidth, mmWidth))
+                .attr('height', Math.min(vpHeight, mmHeight));
+        }
+
+        function toggleMinimap() {
+            minimapVisible = !minimapVisible;
+            document.getElementById('minimapContainer').style.display = minimapVisible ? 'block' : 'none';
+            document.getElementById('toggleMinimap').classList.toggle('active', minimapVisible);
+        }
+
+        // IMPROVEMENT 3: Path Finder
+        function initPathFinder(nodes, links) {
+            const startSelect = document.getElementById('pathStart');
+            const endSelect = document.getElementById('pathEnd');
+
+            // Populate dropdowns
+            const sortedNodes = [...nodes].sort((a, b) => a.title.localeCompare(b.title));
+            sortedNodes.forEach(n => {
+                const opt1 = document.createElement('option');
+                opt1.value = n.id;
+                opt1.textContent = n.title;
+                startSelect.appendChild(opt1);
+
+                const opt2 = document.createElement('option');
+                opt2.value = n.id;
+                opt2.textContent = n.title;
+                endSelect.appendChild(opt2);
+            });
+
+            document.getElementById('findPathBtn').addEventListener('click', () => {
+                const startId = parseInt(startSelect.value);
+                const endId = parseInt(endSelect.value);
+
+                if (!startId || !endId) {
+                    showPathResult('Please select both start and end nodes', 'error');
+                    return;
+                }
+
+                if (startId === endId) {
+                    showPathResult('Start and end nodes must be different', 'error');
+                    return;
+                }
+
+                const path = findShortestPath(startId, endId, nodes, links);
+                if (path) {
+                    highlightPath(path, nodes, links);
+                } else {
+                    showPathResult('No path found between these nodes', 'error');
+                }
+            });
+        }
+
+        function findShortestPath(startId, endId, nodes, links) {
+            // BFS
+            const adjacency = new Map();
+            nodes.forEach(n => adjacency.set(n.id, []));
+            links.forEach(l => {
+                const srcId = l.source.id || l.source;
+                const tgtId = l.target.id || l.target;
+                adjacency.get(srcId).push(tgtId);
+                adjacency.get(tgtId).push(srcId);
+            });
+
+            const visited = new Set();
+            const queue = [[startId]];
+            visited.add(startId);
+
+            while (queue.length > 0) {
+                const path = queue.shift();
+                const current = path[path.length - 1];
+
+                if (current === endId) return path;
+
+                for (const neighbor of adjacency.get(current)) {
+                    if (!visited.has(neighbor)) {
+                        visited.add(neighbor);
+                        queue.push([...path, neighbor]);
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        function highlightPath(path, nodes, links) {
+            currentPath = path;
+            const pathSet = new Set(path);
+
+            // Show result
+            const pathNodes = path.map(id => nodes.find(n => n.id === id));
+            let html = `<div class="path-result success">Path found! (${path.length} nodes)</div>`;
+            html += '<div class="path-nodes">';
+            pathNodes.forEach((n, i) => {
+                html += `<span class="path-node" onclick="navigateToNode(${n.id})" style="border-left: 3px solid ${categoryColors[n.category]}">${n.title}</span>`;
+                if (i < pathNodes.length - 1) html += '<span class="path-arrow">&#8594;</span>';
+            });
+            html += '</div>';
+            document.getElementById('pathResult').innerHTML = html;
+
+            // Highlight in graph
+            const { node, link } = window.graphData;
+
+            node.style('opacity', d => pathSet.has(d.id) ? 1 : 0.15);
+            node.select('circle')
+                .attr('stroke-width', d => pathSet.has(d.id) ? 4 : 2)
+                .attr('stroke', d => pathSet.has(d.id) ? '#fff' : categoryColors[d.category]);
+
+            link.style('opacity', l => {
+                const srcId = l.source.id || l.source;
+                const tgtId = l.target.id || l.target;
+                for (let i = 0; i < path.length - 1; i++) {
+                    if ((path[i] === srcId && path[i+1] === tgtId) ||
+                        (path[i] === tgtId && path[i+1] === srcId)) {
+                        return 1;
+                    }
+                }
+                return 0.05;
+            });
+
+            link.attr('stroke-width', l => {
+                const srcId = l.source.id || l.source;
+                const tgtId = l.target.id || l.target;
+                for (let i = 0; i < path.length - 1; i++) {
+                    if ((path[i] === srcId && path[i+1] === tgtId) ||
+                        (path[i] === tgtId && path[i+1] === srcId)) {
+                        return 4;
+                    }
+                }
+                return l.type === 'WITHIN' ? 1 : 1.5;
+            });
+        }
+
+        function showPathResult(message, type) {
+            document.getElementById('pathResult').innerHTML = `<div class="path-result ${type}">${message}</div>`;
+        }
+
+        function clearPath() {
+            currentPath = [];
+            const { node, link } = window.graphData;
+            node.style('opacity', 1);
+            node.select('circle').attr('stroke-width', 2).attr('stroke', d => categoryColors[d.category]);
+            link.style('opacity', 0.6).attr('stroke-width', d => d.type === 'WITHIN' ? 1 : 1.5);
+        }
+
+        // Export to PNG
+        function exportToPng() {
+            const svgElement = document.getElementById('graph');
+            const svgData = new XMLSerializer().serializeToString(svgElement);
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const img = new Image();
+
+            canvas.width = svgElement.clientWidth * 2;
+            canvas.height = svgElement.clientHeight * 2;
+            ctx.scale(2, 2);
+            ctx.fillStyle = '#0f1117';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            img.onload = () => {
+                ctx.drawImage(img, 0, 0);
+                const link = document.createElement('a');
+                link.download = 'wikids-graph.png';
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            };
+
+            img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
+        }
+
+        function updateVisibility(node, link, nodes) {
+            node.style('display', d => activeCategories.has(d.category) ? 'block' : 'none');
+            link.style('display', d => {
+                const sourceNode = nodes.find(n => n.id === d.source.id);
+                const targetNode = nodes.find(n => n.id === d.target.id);
+                return activeCategories.has(sourceNode?.category) &&
+                       activeCategories.has(targetNode?.category) &&
+                       activeEdgeTypes.has(d.type) ? 'block' : 'none';
+            });
+
+            const visibleNodes = nodes.filter(n => activeCategories.has(n.category)).length;
+            document.getElementById('nodeCount').textContent = visibleNodes;
+        }
+
+        function selectNode(d, nodes, links) {
+            clearPath();
+            selectedNode = d;
+            document.getElementById('selectedCategory').textContent = d.category;
+
+            // IMPROVEMENT 4: Add to navigation history
+            addToHistory({ id: d.id, title: d.title, category: d.category });
+
+            const connections = [];
+            links.forEach(l => {
+                if (l.source.id === d.id || l.source === d.id) {
+                    const target = nodes.find(n => n.id === (l.target.id || l.target));
+                    if (target) connections.push({ node: target, type: l.type, direction: 'outgoing' });
+                }
+                if (l.target.id === d.id || l.target === d.id) {
+                    const source = nodes.find(n => n.id === (l.source.id || l.source));
+                    if (source) connections.push({ node: source, type: l.type, direction: 'incoming' });
+                }
+            });
+
+            const details = document.getElementById('nodeDetails');
+            details.className = 'node-details';
+            details.innerHTML = `
+                <div class="node-card">
+                    <h2>${d.title}</h2>
+                    <span class="node-badge" style="background: ${categoryColors[d.category]}; color: #0f1117;">
+                        ${d.category}
+                    </span>
+                    <div class="node-info">
+                        <strong>ID:</strong> ${d.id}<br>
+                        <strong>Connections:</strong> ${connections.length}
+                    </div>
+                    <div class="connections-list">
+                        <h4>Connections (${connections.length})</h4>
+                        ${connections.map(c => `
+                            <div class="connection-item" onclick="navigateToNode(${c.node.id})">
+                                <span class="connection-dot" style="background: ${categoryColors[c.node.category]}"></span>
+                                <span class="connection-name">${c.node.title}</span>
+                                <span class="connection-type">${c.type} ${c.direction === 'incoming' ? '&#8592;' : '&#8594;'}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+
+            window.graphData.node.select('circle')
+                .attr('stroke-width', n => n.id === d.id ? 4 : 2)
+                .attr('stroke', n => n.id === d.id ? '#fff' : categoryColors[n.category]);
+        }
+
+        function deselectNode() {
+            clearPath();
+            selectedNode = null;
+            document.getElementById('selectedCategory').textContent = 'None';
+            const details = document.getElementById('nodeDetails');
+            details.className = 'node-details empty';
+            details.innerHTML = 'Click a node to see details';
+
+            window.graphData.node.select('circle')
+                .attr('stroke-width', 2)
+                .attr('stroke', d => categoryColors[d.category]);
+        }
+
+        function navigateToNode(id) {
+            const { nodes, links, zoom, svg } = window.graphData;
+            const node = nodes.find(n => n.id === id);
+            if (node) {
+                selectNode(node, nodes, links);
+                const container = document.querySelector('.graph-container');
+                const width = container.clientWidth;
+                const height = container.clientHeight;
+                const transform = d3.zoomIdentity.translate(width/2 - node.x, height/2 - node.y);
+                svg.transition().duration(500).call(zoom.transform, transform);
+            }
+        }
+
+        // IMPROVEMENT 4: Navigation History Functions
+        function initNavigationHistory() {
+            document.getElementById('historyBack').addEventListener('click', navigateBack);
+            document.getElementById('historyForward').addEventListener('click', navigateForward);
+            document.getElementById('historyClear').addEventListener('click', clearHistory);
+        }
+
+        function addToHistory(nodeData) {
+            if (isNavigatingHistory) return;
+
+            // If we're not at the end of history, truncate forward history
+            if (historyIndex < navigationHistory.length - 1) {
+                navigationHistory = navigationHistory.slice(0, historyIndex + 1);
+            }
+
+            // Don't add duplicate consecutive entries
+            if (navigationHistory.length > 0 && navigationHistory[navigationHistory.length - 1].id === nodeData.id) {
+                return;
+            }
+
+            navigationHistory.push(nodeData);
+            historyIndex = navigationHistory.length - 1;
+
+            // Limit history to 20 items
+            if (navigationHistory.length > 20) {
+                navigationHistory.shift();
+                historyIndex--;
+            }
+
+            updateHistoryUI();
+        }
+
+        function navigateBack() {
+            if (historyIndex > 0) {
+                isNavigatingHistory = true;
+                historyIndex--;
+                const node = navigationHistory[historyIndex];
+                navigateToNodeFromHistory(node.id);
+                updateHistoryUI();
+                setTimeout(() => { isNavigatingHistory = false; }, 100);
+            }
+        }
+
+        function navigateForward() {
+            if (historyIndex < navigationHistory.length - 1) {
+                isNavigatingHistory = true;
+                historyIndex++;
+                const node = navigationHistory[historyIndex];
+                navigateToNodeFromHistory(node.id);
+                updateHistoryUI();
+                setTimeout(() => { isNavigatingHistory = false; }, 100);
+            }
+        }
+
+        function navigateToNodeFromHistory(id) {
+            const { nodes, links, zoom, svg } = window.graphData;
+            const node = nodes.find(n => n.id === id);
+            if (node) {
+                selectNodeWithoutHistory(node, nodes, links);
+                const container = document.querySelector('.graph-container');
+                const width = container.clientWidth;
+                const height = container.clientHeight;
+                const transform = d3.zoomIdentity.translate(width/2 - node.x, height/2 - node.y);
+                svg.transition().duration(500).call(zoom.transform, transform);
+            }
+        }
+
+        function selectNodeWithoutHistory(d, nodes, links) {
+            clearPath();
+            selectedNode = d;
+            document.getElementById('selectedCategory').textContent = d.category;
+
+            const connections = [];
+            links.forEach(l => {
+                if (l.source.id === d.id || l.source === d.id) {
+                    const target = nodes.find(n => n.id === (l.target.id || l.target));
+                    if (target) connections.push({ node: target, type: l.type, direction: 'outgoing' });
+                }
+                if (l.target.id === d.id || l.target === d.id) {
+                    const source = nodes.find(n => n.id === (l.source.id || l.source));
+                    if (source) connections.push({ node: source, type: l.type, direction: 'incoming' });
+                }
+            });
+
+            const details = document.getElementById('nodeDetails');
+            details.className = 'node-details';
+            details.innerHTML = `
+                <div class="node-card">
+                    <h2>${d.title}</h2>
+                    <span class="node-badge" style="background: ${categoryColors[d.category]}; color: #0f1117;">
+                        ${d.category}
+                    </span>
+                    <div class="node-info">
+                        <strong>ID:</strong> ${d.id}<br>
+                        <strong>Connections:</strong> ${connections.length}
+                    </div>
+                    <div class="connections-list">
+                        <h4>Connections (${connections.length})</h4>
+                        ${connections.map(c => `
+                            <div class="connection-item" onclick="navigateToNode(${c.node.id})">
+                                <span class="connection-dot" style="background: ${categoryColors[c.node.category]}"></span>
+                                <span class="connection-name">${c.node.title}</span>
+                                <span class="connection-type">${c.type} ${c.direction === 'incoming' ? '&#8592;' : '&#8594;'}</span>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+
+            window.graphData.node.select('circle')
+                .attr('stroke-width', n => n.id === d.id ? 4 : 2)
+                .attr('stroke', n => n.id === d.id ? '#fff' : categoryColors[n.category]);
+        }
+
+        function updateHistoryUI() {
+            const historyBar = document.getElementById('historyBar');
+            const breadcrumbs = document.getElementById('historyBreadcrumbs');
+            const backBtn = document.getElementById('historyBack');
+            const forwardBtn = document.getElementById('historyForward');
+
+            if (navigationHistory.length === 0) {
+                historyBar.style.display = 'none';
+                return;
+            }
+
+            historyBar.style.display = 'flex';
+            backBtn.disabled = historyIndex <= 0;
+            forwardBtn.disabled = historyIndex >= navigationHistory.length - 1;
+
+            breadcrumbs.innerHTML = navigationHistory.map((node, i) => `
+                <span class="history-crumb ${i === historyIndex ? 'current' : ''}"
+                      style="border-left-color: ${categoryColors[node.category]}"
+                      onclick="jumpToHistoryIndex(${i})">${node.title}</span>
+                ${i < navigationHistory.length - 1 ? '<span class="history-separator">&#8250;</span>' : ''}
+            `).join('');
+
+            // Scroll to current item
+            setTimeout(() => {
+                const currentCrumb = breadcrumbs.querySelector('.current');
+                if (currentCrumb) {
+                    currentCrumb.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+                }
+            }, 50);
+        }
+
+        function jumpToHistoryIndex(index) {
+            if (index === historyIndex) return;
+            isNavigatingHistory = true;
+            historyIndex = index;
+            const node = navigationHistory[historyIndex];
+            navigateToNodeFromHistory(node.id);
+            updateHistoryUI();
+            setTimeout(() => { isNavigatingHistory = false; }, 100);
+        }
+
+        function clearHistory() {
+            navigationHistory = [];
+            historyIndex = -1;
+            updateHistoryUI();
+        }
+
+        // IMPROVEMENT 5: Full-Screen Mode Functions
+        function initFullscreenMode() {
+            document.getElementById('toggleFullscreen').addEventListener('click', toggleFullscreen);
+            document.getElementById('exitFullscreen').addEventListener('click', toggleFullscreen);
+
+            // Keyboard shortcut: F key for fullscreen
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'f' || e.key === 'F') {
+                    if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+                        toggleFullscreen();
+                    }
+                }
+                // Escape to exit fullscreen
+                if (e.key === 'Escape' && isFullscreen) {
+                    toggleFullscreen();
+                }
+            });
+        }
+
+        function toggleFullscreen() {
+            isFullscreen = !isFullscreen;
+            const container = document.querySelector('.container');
+            const toggleBtn = document.getElementById('toggleFullscreen');
+
+            if (isFullscreen) {
+                container.classList.add('fullscreen-mode');
+                toggleBtn.classList.add('active');
+                toggleBtn.innerHTML = '&#10005;';
+                toggleBtn.title = 'Exit Full Screen';
+            } else {
+                container.classList.remove('fullscreen-mode');
+                toggleBtn.classList.remove('active');
+                toggleBtn.innerHTML = '&#9974;';
+                toggleBtn.title = 'Full Screen';
+            }
+
+            // Trigger resize to adjust graph
+            setTimeout(() => {
+                const graphContainer = document.querySelector('.graph-container');
+                const svg = d3.select('#graph');
+                svg.attr('width', graphContainer.clientWidth).attr('height', graphContainer.clientHeight);
+
+                // Re-center the simulation
+                if (window.graphData && window.graphData.simulation) {
+                    window.graphData.simulation
+                        .force('center', d3.forceCenter(graphContainer.clientWidth / 2, graphContainer.clientHeight / 2).strength(0.04))
+                        .alpha(0.3)
+                        .restart();
+                }
+            }, 100);
+        }
+
+        window.addEventListener('resize', () => {
+            const container = document.querySelector('.graph-container');
+            const svg = d3.select('#graph');
+            svg.attr('width', container.clientWidth).attr('height', container.clientHeight);
+        });
+    </script>
+</body>
+</html>
